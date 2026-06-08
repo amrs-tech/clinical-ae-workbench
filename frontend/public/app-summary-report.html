@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Public Drug Adverse Event RAG - Summary Report</title>
+    <style>
+      :root {
+        --ink: #162333;
+        --muted: #536170;
+        --line: #cbd7df;
+        --panel: #ffffff;
+        --bg: #f3f8f8;
+        --primary: #0f766e;
+        --accent: #d85b35;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: linear-gradient(180deg, #eefafa, #f8fafc 520px);
+        color: var(--ink);
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        line-height: 1.6;
+      }
+
+      main {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 32px 20px 48px;
+      }
+
+      header,
+      section {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 16px 36px rgba(15, 41, 55, 0.08);
+      }
+
+      header {
+        padding: 28px;
+      }
+
+      section {
+        margin-top: 18px;
+        padding: 24px;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        margin-bottom: 12px;
+        font-size: clamp(2rem, 4vw, 3rem);
+        line-height: 1.12;
+      }
+
+      h2 {
+        margin-bottom: 14px;
+        font-size: 1.35rem;
+      }
+
+      h3 {
+        margin-bottom: 8px;
+        font-size: 1rem;
+      }
+
+      p,
+      li {
+        color: var(--muted);
+      }
+
+      .badge {
+        display: inline-block;
+        margin-bottom: 16px;
+        border: 1px solid rgba(15, 118, 110, 0.24);
+        border-radius: 999px;
+        background: rgba(15, 118, 110, 0.08);
+        color: var(--primary);
+        padding: 6px 12px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfdfd;
+        padding: 16px;
+      }
+
+      .answer {
+        margin-bottom: 6px;
+        color: var(--ink);
+        font-size: 1.05rem;
+        font-weight: 800;
+      }
+
+      .flow {
+        counter-reset: item;
+        display: grid;
+        gap: 10px;
+        list-style: none;
+        padding: 0;
+      }
+
+      .flow li {
+        position: relative;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfdfd;
+        padding: 14px 14px 14px 48px;
+      }
+
+      .flow li::before {
+        counter-increment: item;
+        content: counter(item);
+        position: absolute;
+        left: 14px;
+        top: 14px;
+        display: grid;
+        height: 24px;
+        width: 24px;
+        place-items: center;
+        border-radius: 6px;
+        background: var(--primary);
+        color: white;
+        font-size: 0.8rem;
+        font-weight: 800;
+      }
+
+      .warning {
+        border-color: rgba(216, 91, 53, 0.35);
+        background: #fff8f4;
+      }
+
+      a {
+        color: var(--primary);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="badge">Summary report</span>
+        <h1>Public Drug Adverse Event RAG</h1>
+        <p>
+          This app is a public drug-safety intelligence console. It lets a user search public adverse-event reports,
+          inspect FDA label text, retrieve PubMed literature context, calculate exploratory signal metrics, and generate
+          a cited safety brief without entering patient-identifying information. When configured, it also provides
+          controlled Evidence Q&A with local vector retrieval and an LLM answer provider.
+        </p>
+      </header>
+
+      <section>
+        <h2>Plain-English Summary</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>What it does</h3>
+            <p>
+              It turns a drug and optional adverse-event term into public-data dashboards, charts, label matches,
+              PubMed citations, PRR/ROR signal metrics, a deterministic safety brief, and optional Evidence Q&A over
+              retrieved public evidence.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Who it is for</h3>
+            <p>
+              Researchers, pharmacovigilance analysts, students, and product teams exploring public safety signals.
+              It is not for patient-specific medical decisions.
+            </p>
+          </div>
+          <div class="card">
+            <h3>What it must not do</h3>
+            <p>
+              It must not diagnose, recommend treatment, estimate incidence, prove causality, handle PHI/PII, or replace
+              qualified clinical judgment. Evidence Q&A must answer only from retrieved public chunks and cite sources
+              separately from the generated text.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>RAG and LLM Status</h2>
+        <div class="grid">
+          <div class="card">
+            <p class="answer">Is RAG used?</p>
+            <p>
+              Yes. Existing dashboards and the deterministic brief use retrieved public data directly. Evidence Q&A uses
+              controlled vector RAG over local public-evidence chunks.
+            </p>
+          </div>
+          <div class="card">
+            <p class="answer">Is vector search used?</p>
+            <p>
+              Yes, for Evidence Q&A. Retrieved public evidence is chunked, embedded, stored in local Postgres pgvector,
+              filtered by the active drug-event query, and searched before any LLM answer is generated.
+            </p>
+          </div>
+          <div class="card">
+            <p class="answer">Is an LLM used?</p>
+            <p>
+              Only in Evidence Q&A when configured. OpenAI is the primary provider. Gemini is used only when the OpenAI
+              key is empty and a Gemini key is present. Existing search, charts, labels, literature, signal metrics, and
+              deterministic brief generation do not call an LLM.
+            </p>
+          </div>
+          <div class="card">
+            <p class="answer">Are internal chunk IDs shown?</p>
+            <p>
+              No. The model can use chunk identifiers for grounding, but generated answers are sanitized so internal
+              references such as bracketed chunk IDs are not shown. Citations and retrieved evidence are displayed
+              separately.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>How FDA and Public Data Are Used</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>openFDA Drug Adverse Event API</h3>
+            <p>
+              Used to query public FAERS reports, count matching reports, group reactions, show seriousness and outcome
+              breakdowns, trend reports over time, list co-reported drugs, and fetch recent sample report metadata.
+            </p>
+          </div>
+          <div class="card">
+            <h3>openFDA Drug Label API</h3>
+            <p>
+              Used to retrieve public FDA label/SPL sections such as boxed warnings, warnings, adverse reactions,
+              contraindications, and drug interactions. The app searches these sections for event-term matches and
+              excerpts.
+            </p>
+          </div>
+          <div class="card">
+            <h3>RxNorm</h3>
+            <p>
+              Used to normalize the entered drug name before public-data searches. If normalization fails, the app falls
+              back to the original drug name.
+            </p>
+          </div>
+          <div class="card">
+            <h3>PubMed</h3>
+            <p>
+              Used for supporting literature context by searching titles and abstracts for the drug plus adverse-event
+              term, then returning article metadata, abstracts, URLs, and citations.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Postgres pgvector</h3>
+            <p>
+              Used by Evidence Q&A to persist public evidence chunks and embeddings, validate vector dimensions, filter
+              chunks by query signature, and run semantic nearest-neighbor retrieval.
+            </p>
+          </div>
+          <div class="card">
+            <h3>OpenAI and Gemini</h3>
+            <p>
+              Used only by Evidence Q&A. OpenAI is selected first when an OpenAI key is configured. Gemini is selected
+              only when OpenAI is empty and a Gemini key is available.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Application Flow</h2>
+        <ol class="flow">
+          <li>The user enters a public drug name, event term, and optional aggregate filters.</li>
+          <li>The backend rejects obvious PHI/PII patterns before external public API calls.</li>
+          <li>RxNorm normalizes the drug name when possible.</li>
+          <li>openFDA search strings are built for event reports and label records.</li>
+          <li>The frontend displays charts, tables, samples, signal metrics, label matches, PubMed articles, and citations.</li>
+          <li>The safety brief combines retrieved findings, limitations, and sources using deterministic code rather than an LLM.</li>
+          <li>Evidence Q&A builds public evidence chunks, creates provider embeddings, stores vectors in pgvector, and retrieves the most relevant chunks for the active query.</li>
+          <li>The selected LLM provider answers only from retrieved chunks, while the app keeps citations and retrieved evidence separate from the generated prose.</li>
+        </ol>
+      </section>
+
+      <section class="warning">
+        <h2>Medical and Data Limitations</h2>
+        <p>
+          FAERS/openFDA reports are spontaneous reports and do not prove causality. Counts are not incidence rates
+          because total drug exposure is unknown. Reports may be incomplete, duplicated, biased, or confounded. This tool
+          is for research and education, not medical advice.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
