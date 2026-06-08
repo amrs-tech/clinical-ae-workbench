@@ -66,6 +66,33 @@ def test_pgvector_store_reports_pgvector_and_jsonb_setup_failures(monkeypatch):
     assert "create table denied" in message
 
 
+def test_jsonb_fallback_sql_uses_dedicated_plain_postgres_table(monkeypatch):
+    store = PgVectorEvidenceStore(dimensions=3)
+    statements: list[str] = []
+
+    class FakeSession:
+        def execute(self, statement, *_, **__):
+            statements.append(str(statement))
+
+        def commit(self):
+            return None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+    monkeypatch.setattr("app.services.evidence_vector_store.SessionLocal", lambda: FakeSession())
+
+    store._ensure_jsonb_ready()
+
+    joined = "\n".join(statements)
+    assert "document_chunk_jsonb" in joined
+    assert " vector" not in joined
+    assert "document_chunk (" not in joined
+
+
 def test_cosine_score_ranks_similar_vectors_higher():
     query = [1.0, 0.0, 0.0]
 

@@ -117,7 +117,7 @@ class PgVectorEvidenceStore:
                     session.execute(
                         sqlalchemy_text(
                             """
-                            INSERT INTO document_chunk
+                            INSERT INTO document_chunk_jsonb
                                 (id, source_type, source_id, title, chunk_text, metadata, embedding_json)
                             VALUES
                                 (:id, :source_type, :source_id, :title, :chunk_text, CAST(:metadata AS jsonb), CAST(:embedding_json AS jsonb))
@@ -176,7 +176,7 @@ class PgVectorEvidenceStore:
                     sqlalchemy_text(
                         """
                         SELECT source_id, embedding_json
-                        FROM document_chunk
+                        FROM document_chunk_jsonb
                         WHERE metadata->>'query_signature' = :query_signature
                           AND embedding_json IS NOT NULL
                         """
@@ -227,7 +227,7 @@ class PgVectorEvidenceStore:
             session.execute(
                 sqlalchemy_text(
                     f"""
-                    CREATE TABLE IF NOT EXISTS document_chunk (
+                    CREATE TABLE IF NOT EXISTS document_chunk_jsonb (
                         id uuid PRIMARY KEY,
                         source_type text NOT NULL,
                         source_id text NOT NULL UNIQUE,
@@ -293,7 +293,7 @@ class PgVectorEvidenceStore:
             session.execute(
                 sqlalchemy_text(
                     """
-                    CREATE TABLE IF NOT EXISTS document_chunk (
+                    CREATE TABLE IF NOT EXISTS document_chunk_jsonb (
                         id uuid PRIMARY KEY,
                         source_type text NOT NULL,
                         source_id text NOT NULL UNIQUE,
@@ -308,7 +308,7 @@ class PgVectorEvidenceStore:
             session.execute(
                 sqlalchemy_text(
                     """
-                    ALTER TABLE document_chunk
+                    ALTER TABLE document_chunk_jsonb
                     ADD COLUMN IF NOT EXISTS embedding_json jsonb
                     """
                 )
@@ -316,16 +316,16 @@ class PgVectorEvidenceStore:
             session.execute(
                 sqlalchemy_text(
                     """
-                    CREATE UNIQUE INDEX IF NOT EXISTS document_chunk_source_id_unique_idx
-                    ON document_chunk (source_id)
+                    CREATE UNIQUE INDEX IF NOT EXISTS document_chunk_jsonb_source_id_unique_idx
+                    ON document_chunk_jsonb (source_id)
                     """
                 )
             )
             session.execute(
                 sqlalchemy_text(
                     """
-                    CREATE INDEX IF NOT EXISTS document_chunk_query_signature_idx
-                    ON document_chunk ((metadata->>'query_signature'))
+                    CREATE INDEX IF NOT EXISTS document_chunk_jsonb_query_signature_idx
+                    ON document_chunk_jsonb ((metadata->>'query_signature'))
                     """
                 )
             )
