@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 
 from app.api.dependencies import enforce_no_pii
@@ -10,6 +12,7 @@ from app.services.evidence_vector_store import EvidenceVectorStoreError
 
 
 router = APIRouter(prefix="/api/evidence", tags=["evidence"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/ask", response_model=EvidenceAskResponse)
@@ -26,4 +29,10 @@ async def ask_evidence(payload: EvidenceAskRequest):
         raise HTTPException(
             status_code=502,
             detail={"error": "The configured evidence answer provider could not generate a valid response."},
+        ) from exc
+    except Exception as exc:
+        logger.exception("Evidence Q&A failed unexpectedly.")
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "Evidence Q&A encountered a server error. Please retry later or check backend logs."},
         ) from exc

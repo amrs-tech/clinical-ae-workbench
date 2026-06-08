@@ -10,8 +10,10 @@ from app.models.schemas import EvidenceChunk, SourceCitation
 
 try:
     from sqlalchemy import text as sqlalchemy_text
+    from sqlalchemy.exc import SQLAlchemyError
 except ModuleNotFoundError:  # pragma: no cover - lets non-Evidence routes import before dependency install.
     sqlalchemy_text = None
+    SQLAlchemyError = Exception
 
 
 class EvidenceVectorStoreError(RuntimeError):
@@ -38,59 +40,65 @@ class PgVectorEvidenceStore:
             _validate_vector(embedding, self.dimensions, f"chunk {index + 1}")
         self._ensure_ready()
         assert SessionLocal is not None
-        with SessionLocal() as session:
-            for chunk, embedding in zip(chunks, embeddings, strict=True):
-                metadata = dict(chunk.metadata)
-                metadata["query_signature"] = query_signature
-                session.execute(
-                    sqlalchemy_text(
-                        """
-                        INSERT INTO document_chunk
-                            (id, source_type, source_id, title, chunk_text, metadata, embedding)
-                        VALUES
-                            (:id, :source_type, :source_id, :title, :chunk_text, CAST(:metadata AS jsonb), CAST(:embedding AS vector))
-                        ON CONFLICT (source_id) DO UPDATE SET
-                            source_type = EXCLUDED.source_type,
-                            title = EXCLUDED.title,
-                            chunk_text = EXCLUDED.chunk_text,
-                            metadata = EXCLUDED.metadata,
-                            embedding = EXCLUDED.embedding
-                        """
-                    ),
-                    {
-                        "id": str(uuid.uuid4()),
-                        "source_type": chunk.source_type,
-                        "source_id": chunk.id,
-                        "title": chunk.title,
-                        "chunk_text": chunk.text,
-                        "metadata": json.dumps(metadata),
-                        "embedding": _vector_literal(embedding),
-                    },
-                )
-            session.commit()
+        try:
+            with SessionLocal() as session:
+                for chunk, embedding in zip(chunks, embeddings, strict=True):
+                    metadata = dict(chunk.metadata)
+                    metadata["query_signature"] = query_signature
+                    session.execute(
+                        sqlalchemy_text(
+                            """
+                            INSERT INTO document_chunk
+                                (id, source_type, source_id, title, chunk_text, metadata, embedding)
+                            VALUES
+                                (:id, :source_type, :source_id, :title, :chunk_text, CAST(:metadata AS jsonb), CAST(:embedding AS vector))
+                            ON CONFLICT (source_id) DO UPDATE SET
+                                source_type = EXCLUDED.source_type,
+                                title = EXCLUDED.title,
+                                chunk_text = EXCLUDED.chunk_text,
+                                metadata = EXCLUDED.metadata,
+                                embedding = EXCLUDED.embedding
+                            """
+                        ),
+                        {
+                            "id": str(uuid.uuid4()),
+                            "source_type": chunk.source_type,
+                            "source_id": chunk.id,
+                            "title": chunk.title,
+                            "chunk_text": chunk.text,
+                            "metadata": json.dumps(metadata),
+                            "embedding": _vector_literal(embedding),
+                        },
+                    )
+                session.commit()
+        except SQLAlchemyError as exc:
+            raise EvidenceVectorStoreError("Could not store evidence vectors in PostgreSQL.") from exc
 
     async def search(self, query_embedding: list[float], query_signature: str, limit: int) -> list[tuple[str, float]]:
         _validate_vector(query_embedding, self.dimensions, "question")
         self._ensure_ready()
         assert SessionLocal is not None
-        with SessionLocal() as session:
-            rows = session.execute(
-                sqlalchemy_text(
-                    """
-                    SELECT source_id, 1 - (embedding <=> CAST(:embedding AS vector)) AS score
-                    FROM document_chunk
-                    WHERE metadata->>'query_signature' = :query_signature
-                      AND embedding IS NOT NULL
-                    ORDER BY embedding <=> CAST(:embedding AS vector)
-                    LIMIT :limit
-                    """
-                ),
-                {
-                    "embedding": _vector_literal(query_embedding),
-                    "query_signature": query_signature,
-                    "limit": limit,
-                },
-            ).all()
+        try:
+            with SessionLocal() as session:
+                rows = session.execute(
+                    sqlalchemy_text(
+                        """
+                        SELECT source_id, 1 - (embedding <=> CAST(:embedding AS vector)) AS score
+                        FROM document_chunk
+                        WHERE metadata->>'query_signature' = :query_signature
+                          AND embedding IS NOT NULL
+                        ORDER BY embedding <=> CAST(:embedding AS vector)
+                        LIMIT :limit
+                        """
+                    ),
+                    {
+                        "embedding": _vector_literal(query_embedding),
+                        "query_signature": query_signature,
+                        "limit": limit,
+                    },
+                ).all()
+        except SQLAlchemyError as exc:
+            raise EvidenceVectorStoreError("Could not search evidence vectors in PostgreSQL.") from exc
         return [(str(row.source_id), float(row.score or 0.0)) for row in rows]
 
     def _ensure_ready(self) -> None:
@@ -100,70 +108,73 @@ class PgVectorEvidenceStore:
             raise EvidenceVectorStoreError("SQLAlchemy is not available for pgvector retrieval.")
         if sqlalchemy_text is None:
             raise EvidenceVectorStoreError("SQLAlchemy is not available for pgvector retrieval.")
-        with SessionLocal() as session:
-            session.execute(sqlalchemy_text("CREATE EXTENSION IF NOT EXISTS vector"))
-            session.execute(
-                sqlalchemy_text(
-                    f"""
-                    CREATE TABLE IF NOT EXISTS document_chunk (
-                        id uuid PRIMARY KEY,
-                        source_type text NOT NULL,
-                        source_id text NOT NULL UNIQUE,
-                        title text NOT NULL,
-                        chunk_text text NOT NULL,
-                        metadata jsonb NOT NULL DEFAULT '{{}}'::jsonb,
-                        embedding vector({self.dimensions})
+        try:
+            with SessionLocal() as session:
+                session.execute(sqlalchemy_text("CREATE EXTENSION IF NOT EXISTS vector"))
+                session.execute(
+                    sqlalchemy_text(
+                        f"""
+                        CREATE TABLE IF NOT EXISTS document_chunk (
+                            id uuid PRIMARY KEY,
+                            source_type text NOT NULL,
+                            source_id text NOT NULL UNIQUE,
+                            title text NOT NULL,
+                            chunk_text text NOT NULL,
+                            metadata jsonb NOT NULL DEFAULT '{{}}'::jsonb,
+                            embedding vector({self.dimensions})
+                        )
+                        """
                     )
-                    """
                 )
-            )
-            session.execute(
-                sqlalchemy_text(
-                    f"""
-                    DO $$
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM information_schema.columns
-                            WHERE table_schema = 'public'
-                              AND table_name = 'document_chunk'
-                              AND column_name = 'embedding'
-                              AND udt_name <> 'vector'
-                        ) THEN
-                            ALTER TABLE document_chunk
-                            ALTER COLUMN embedding TYPE vector({self.dimensions})
-                            USING NULL;
-                        END IF;
-                    END $$;
-                    """
+                session.execute(
+                    sqlalchemy_text(
+                        f"""
+                        DO $$
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1
+                                FROM information_schema.columns
+                                WHERE table_schema = 'public'
+                                  AND table_name = 'document_chunk'
+                                  AND column_name = 'embedding'
+                                  AND udt_name <> 'vector'
+                            ) THEN
+                                ALTER TABLE document_chunk
+                                ALTER COLUMN embedding TYPE vector({self.dimensions})
+                                USING NULL;
+                            END IF;
+                        END $$;
+                        """
+                    )
                 )
-            )
-            session.execute(
-                sqlalchemy_text(
-                    """
-                    CREATE UNIQUE INDEX IF NOT EXISTS document_chunk_source_id_unique_idx
-                    ON document_chunk (source_id)
-                    """
+                session.execute(
+                    sqlalchemy_text(
+                        """
+                        CREATE UNIQUE INDEX IF NOT EXISTS document_chunk_source_id_unique_idx
+                        ON document_chunk (source_id)
+                        """
+                    )
                 )
-            )
-            session.execute(
-                sqlalchemy_text(
-                    """
-                    CREATE INDEX IF NOT EXISTS document_chunk_query_signature_idx
-                    ON document_chunk ((metadata->>'query_signature'))
-                    """
+                session.execute(
+                    sqlalchemy_text(
+                        """
+                        CREATE INDEX IF NOT EXISTS document_chunk_query_signature_idx
+                        ON document_chunk ((metadata->>'query_signature'))
+                        """
+                    )
                 )
-            )
-            session.execute(
-                sqlalchemy_text(
-                    """
-                    CREATE INDEX IF NOT EXISTS document_chunk_embedding_idx
-                    ON document_chunk USING ivfflat (embedding vector_cosine_ops)
-                    WITH (lists = 100)
-                    """
+                session.execute(
+                    sqlalchemy_text(
+                        """
+                        CREATE INDEX IF NOT EXISTS document_chunk_embedding_idx
+                        ON document_chunk USING ivfflat (embedding vector_cosine_ops)
+                        WITH (lists = 100)
+                        """
+                    )
                 )
-            )
-            session.commit()
+                session.commit()
+        except SQLAlchemyError as exc:
+            raise EvidenceVectorStoreError("PostgreSQL pgvector is not ready for Evidence Q&A.") from exc
         self._ready = True
 
 
