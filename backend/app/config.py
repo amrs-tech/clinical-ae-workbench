@@ -11,6 +11,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Use the installed psycopg3 driver for provider URLs without a driver name."""
+    if database_url.startswith("postgresql://"):
+        return database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    if database_url.startswith("postgres://"):
+        return database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    return database_url
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Public Drug Adverse Event RAG"
@@ -20,9 +29,11 @@ class Settings:
         for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
         if origin.strip()
     )
-    database_url: str = os.getenv(
-        "DATABASE_URL",
-        "postgresql+psycopg://adverse_event:adverse_event@localhost:5432/adverse_event_rag",
+    database_url: str = normalize_database_url(
+        os.getenv(
+            "DATABASE_URL",
+            "postgresql+psycopg://adverse_event:adverse_event@localhost:5432/adverse_event_rag",
+        )
     )
     openfda_api_key: str | None = os.getenv("OPENFDA_API_KEY") or None
     ncbi_api_key: str | None = os.getenv("NCBI_API_KEY") or None
