@@ -134,7 +134,7 @@ def test_evidence_ask_vector_error_keeps_cors_headers(monkeypatch):
 
     assert response.status_code == 503
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
-    assert response.json()["detail"]["error"] == "Evidence vector search is not available. Please check pgvector configuration."
+    assert response.json()["detail"]["error"] == "Evidence vector search is not available. Please check PostgreSQL vector-store configuration."
 
 
 def test_evidence_ask_unexpected_error_keeps_cors_headers(monkeypatch):

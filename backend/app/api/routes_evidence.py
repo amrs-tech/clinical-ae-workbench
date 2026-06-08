@@ -67,7 +67,7 @@ async def ask_evidence(payload: EvidenceAskRequest):
     except EvidenceVectorStoreError as exc:
         raise HTTPException(
             status_code=503,
-            detail={"error": "Evidence vector search is not available. Please check pgvector configuration."},
+            detail={"error": "Evidence vector search is not available. Please check PostgreSQL vector-store configuration."},
         ) from exc
     except EvidenceProviderError as exc:
         raise HTTPException(

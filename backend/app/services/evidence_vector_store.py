@@ -212,7 +212,9 @@ class PgVectorEvidenceStore:
                 self._backend = "postgres_jsonb"
             except SQLAlchemyError as jsonb_exc:
                 raise EvidenceVectorStoreError(
-                    "PostgreSQL vector search is not ready for Evidence Q&A."
+                    "PostgreSQL vector search is not ready for Evidence Q&A. "
+                    f"pgvector setup failed: {_safe_db_error(pgvector_exc)} "
+                    f"JSONB fallback setup failed: {_safe_db_error(jsonb_exc)}"
                 ) from jsonb_exc
             self._ready = True
             return
@@ -350,6 +352,11 @@ def _cosine_score(left: list[float], right: list[float]) -> float:
     if left_norm == 0 or right_norm == 0:
         return 0.0
     return dot / (left_norm * right_norm)
+
+
+def _safe_db_error(exc: SQLAlchemyError) -> str:
+    message = str(exc).replace("\n", " ")
+    return message[:500]
 
 
 def dedupe_citations(chunks: list[EvidenceChunk]) -> list[SourceCitation]:

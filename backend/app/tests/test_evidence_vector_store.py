@@ -44,6 +44,28 @@ def test_pgvector_store_uses_jsonb_fallback_when_pgvector_setup_fails(monkeypatc
     assert store.backend_name == "postgres_jsonb"
 
 
+def test_pgvector_store_reports_pgvector_and_jsonb_setup_failures(monkeypatch):
+    store = PgVectorEvidenceStore(dimensions=3)
+
+    def fail_pgvector():
+        raise SQLAlchemyError("vector extension unavailable")
+
+    def fail_jsonb():
+        raise SQLAlchemyError("create table denied")
+
+    monkeypatch.setattr(store, "_ensure_pgvector_ready", fail_pgvector)
+    monkeypatch.setattr(store, "_ensure_jsonb_ready", fail_jsonb)
+
+    with pytest.raises(EvidenceVectorStoreError) as exc_info:
+        store.check_ready()
+
+    message = str(exc_info.value)
+    assert "pgvector setup failed" in message
+    assert "vector extension unavailable" in message
+    assert "JSONB fallback setup failed" in message
+    assert "create table denied" in message
+
+
 def test_cosine_score_ranks_similar_vectors_higher():
     query = [1.0, 0.0, 0.0]
 
