@@ -203,3 +203,13 @@ class EvidenceAskResponse(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     disclaimer: str = REQUIRED_MEDICAL_DISCLAIMER
     provider: EvidenceProviderMetadata
+
+
+class EvidenceStatusResponse(BaseModel):
+    enabled: bool
+    ready: bool
+    provider: EvidenceProviderMetadata
+    provider_error: str | None = None
+    vector_store_ready: bool
+    vector_store_error: str | None = None
+    message: str

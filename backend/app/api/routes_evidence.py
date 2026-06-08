@@ -5,14 +5,54 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from app.api.dependencies import enforce_no_pii
-from app.models.schemas import EvidenceAskRequest, EvidenceAskResponse
-from app.services.evidence_provider import EvidenceProviderError
+from app.config import settings
+from app.models.schemas import EvidenceAskRequest, EvidenceAskResponse, EvidenceProviderMetadata, EvidenceStatusResponse
+from app.services.evidence_provider import ConfiguredEvidenceProvider, EvidenceProviderError
 from app.services.evidence_service import EvidenceService
-from app.services.evidence_vector_store import EvidenceVectorStoreError
+from app.services.evidence_vector_store import EvidenceVectorStoreError, PgVectorEvidenceStore
 
 
 router = APIRouter(prefix="/api/evidence", tags=["evidence"])
 logger = logging.getLogger(__name__)
+
+
+@router.get("/status", response_model=EvidenceStatusResponse)
+def evidence_status():
+    provider_error: str | None = None
+    try:
+        provider = ConfiguredEvidenceProvider.create()
+        provider_meta = provider.metadata()
+    except EvidenceProviderError as exc:
+        provider_meta = EvidenceProviderMetadata(configured=False)
+        provider_error = str(exc)
+
+    vector_store_error: str | None = None
+    vector_store_ready = False
+    try:
+        PgVectorEvidenceStore().check_ready()
+        vector_store_ready = True
+    except EvidenceVectorStoreError as exc:
+        vector_store_error = str(exc)
+
+    ready = settings.evidence_qa_enabled and provider_meta.configured and vector_store_ready
+    if ready:
+        message = "Evidence Q&A is ready."
+    elif not settings.evidence_qa_enabled:
+        message = "Evidence Q&A is disabled by configuration."
+    elif not provider_meta.configured:
+        message = "Evidence Q&A provider is not configured."
+    else:
+        message = "Evidence Q&A vector search is not ready."
+
+    return EvidenceStatusResponse(
+        enabled=settings.evidence_qa_enabled,
+        ready=ready,
+        provider=provider_meta,
+        provider_error=provider_error,
+        vector_store_ready=vector_store_ready,
+        vector_store_error=vector_store_error,
+        message=message,
+    )
 
 
 @router.post("/ask", response_model=EvidenceAskResponse)

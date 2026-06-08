@@ -71,8 +71,8 @@ Services:
 - `NCBI_TOOL`: NCBI tool name, defaults to `public-drug-adverse-event-rag`.
 - `NCBI_EMAIL`: recommended contact email for NCBI E-utilities.
 - `DATABASE_URL`: SQLAlchemy PostgreSQL URL.
-- `CORS_ORIGINS`: comma-separated frontend origins.
-- `NEXT_PUBLIC_API_BASE_URL`: browser-visible backend URL.
+- `CORS_ORIGINS`: comma-separated frontend origins. Trailing slashes are normalized.
+- `VITE_API_BASE_URL`: browser-visible backend URL for the Vite frontend.
 - `EVIDENCE_QA_ENABLED`: optional Evidence Q&A feature flag, defaults to `true`.
 - `OPENAI_API_KEY`: optional primary provider key for Evidence Q&A.
 - `OPENAI_MODEL`: optional OpenAI answer model.
@@ -117,6 +117,7 @@ Use only non-identifying public drug and event terms.
 - `POST /api/pubmed/search`
 - `POST /api/signal/calculate`
 - `POST /api/brief/generate`
+- `GET /api/evidence/status`
 - `POST /api/evidence/ask`
 
 ## Known Limitations

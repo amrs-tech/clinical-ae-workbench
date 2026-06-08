@@ -155,3 +155,13 @@ export type EvidenceAskResponse = {
   disclaimer: string;
   provider: EvidenceProviderMetadata;
 };
+
+export type EvidenceStatusResponse = {
+  enabled: boolean;
+  ready: boolean;
+  provider: EvidenceProviderMetadata;
+  provider_error?: string | null;
+  vector_store_ready: boolean;
+  vector_store_error?: string | null;
+  message: string;
+};

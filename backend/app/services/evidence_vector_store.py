@@ -101,6 +101,9 @@ class PgVectorEvidenceStore:
             raise EvidenceVectorStoreError("Could not search evidence vectors in PostgreSQL.") from exc
         return [(str(row.source_id), float(row.score or 0.0)) for row in rows]
 
+    def check_ready(self) -> None:
+        self._ensure_ready()
+
     def _ensure_ready(self) -> None:
         if self._ready:
             return

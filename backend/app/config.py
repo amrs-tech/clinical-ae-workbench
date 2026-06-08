@@ -20,15 +20,24 @@ def normalize_database_url(database_url: str) -> str:
     return database_url
 
 
+def parse_cors_origins(raw_origins: str) -> tuple[str, ...]:
+    origins: list[str] = []
+    for origin in raw_origins.split(","):
+        normalized = origin.strip()
+        if not normalized:
+            continue
+        if normalized != "*":
+            normalized = normalized.rstrip("/")
+        if normalized:
+            origins.append(normalized)
+    return tuple(dict.fromkeys(origins))
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Public Drug Adverse Event RAG"
     environment: str = os.getenv("ENVIRONMENT", "development")
-    cors_origins: tuple[str, ...] = tuple(
-        origin.strip()
-        for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
-        if origin.strip()
-    )
+    cors_origins: tuple[str, ...] = parse_cors_origins(os.getenv("CORS_ORIGINS", "http://localhost:3000"))
     database_url: str = normalize_database_url(
         os.getenv(
             "DATABASE_URL",

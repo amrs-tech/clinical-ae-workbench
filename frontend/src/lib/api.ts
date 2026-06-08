@@ -7,12 +7,34 @@ import type {
   DrugNormalizeResponse,
   EvidenceAskRequest,
   EvidenceAskResponse,
+  EvidenceStatusResponse,
   LabelSearchResponse,
   PubMedSearchResponse,
   SignalResponse
 } from "@/lib/types";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+function resolveApiBase() {
+  const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
+  if (configuredBase) {
+    if (!import.meta.env.DEV && typeof window !== "undefined" && configuredBase === window.location.origin) {
+      return { error: "VITE_API_BASE_URL points to the frontend URL. Set it to your deployed backend URL." };
+    }
+    return { base: configuredBase };
+  }
+  if (import.meta.env.DEV) return { base: "http://localhost:8000" };
+  return { error: "VITE_API_BASE_URL is not configured. Set it to your deployed backend URL." };
+}
+
+const API_BASE = resolveApiBase();
+
+function apiUrl(path: string) {
+  if (API_BASE.error) throw new Error(API_BASE.error);
+  return `${API_BASE.base}${path}`;
+}
+
+export function getApiBaseStatus() {
+  return API_BASE;
+}
 
 function getErrorMessage(body: unknown, fallback: string) {
   if (!body || typeof body !== "object") return fallback;
@@ -28,7 +50,7 @@ function getErrorMessage(body: unknown, fallback: string) {
 }
 
 async function postJson<T>(path: string, payload: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -49,9 +71,15 @@ async function postJson<T>(path: string, payload: unknown, signal?: AbortSignal)
 }
 
 export async function health() {
-  const response = await fetch(`${API_BASE}/health`, { cache: "no-store" });
+  const response = await fetch(apiUrl("/health"), { cache: "no-store" });
   if (!response.ok) throw new Error(`Health check failed with ${response.status}`);
   return response.json();
+}
+
+export async function evidenceStatus() {
+  const response = await fetch(apiUrl("/api/evidence/status"), { cache: "no-store" });
+  if (!response.ok) throw new Error(`Evidence status check failed with ${response.status}`);
+  return response.json() as Promise<EvidenceStatusResponse>;
 }
 
 export function normalizeDrug(payload: { drug_name: string }, signal?: AbortSignal) {
