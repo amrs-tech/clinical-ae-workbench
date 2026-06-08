@@ -211,5 +211,6 @@ class EvidenceStatusResponse(BaseModel):
     provider: EvidenceProviderMetadata
     provider_error: str | None = None
     vector_store_ready: bool
+    vector_store_backend: str | None = None
     vector_store_error: str | None = None
     message: str

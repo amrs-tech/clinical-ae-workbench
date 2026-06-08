@@ -28,11 +28,15 @@ class FakeConfiguredProviderFactory:
 
 
 class ReadyVectorStore:
+    backend_name = "postgres_jsonb"
+
     def check_ready(self):
         return None
 
 
 class FailingVectorStore:
+    backend_name = None
+
     def check_ready(self):
         raise EvidenceVectorStoreError("pgvector unavailable")
 
@@ -73,6 +77,7 @@ def test_evidence_status_reports_ready_provider_and_vector_store(monkeypatch):
     assert body["ready"] is True
     assert body["provider"]["provider"] == "gemini"
     assert body["vector_store_ready"] is True
+    assert body["vector_store_backend"] == "postgres_jsonb"
     assert body["message"] == "Evidence Q&A is ready."
 
 

@@ -162,6 +162,7 @@ export type EvidenceStatusResponse = {
   provider: EvidenceProviderMetadata;
   provider_error?: string | null;
   vector_store_ready: boolean;
+  vector_store_backend?: string | null;
   vector_store_error?: string | null;
   message: string;
 };

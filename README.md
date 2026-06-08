@@ -129,6 +129,7 @@ Use only non-identifying public drug and event terms.
 - Signal metrics are exploratory and depend on query quality and reporting biases.
 - The deterministic brief generator does not use an LLM.
 - Evidence Q&A is optional and requires OpenAI or Gemini configuration plus pgvector-backed PostgreSQL.
+- Evidence Q&A uses pgvector when available. If a hosted PostgreSQL service does not expose the `vector` extension, the backend falls back to DB-backed JSONB embeddings with application-side cosine search scoped to the active query.
 - Gemini is a backup provider only when the OpenAI key is empty, not a retry fallback after OpenAI failures.
 
 ## Future Roadmap

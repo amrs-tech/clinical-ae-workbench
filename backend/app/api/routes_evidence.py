@@ -28,9 +28,12 @@ def evidence_status():
 
     vector_store_error: str | None = None
     vector_store_ready = False
+    vector_store_backend: str | None = None
     try:
-        PgVectorEvidenceStore().check_ready()
+        vector_store = PgVectorEvidenceStore()
+        vector_store.check_ready()
         vector_store_ready = True
+        vector_store_backend = vector_store.backend_name
     except EvidenceVectorStoreError as exc:
         vector_store_error = str(exc)
 
@@ -50,6 +53,7 @@ def evidence_status():
         provider=provider_meta,
         provider_error=provider_error,
         vector_store_ready=vector_store_ready,
+        vector_store_backend=vector_store_backend,
         vector_store_error=vector_store_error,
         message=message,
     )

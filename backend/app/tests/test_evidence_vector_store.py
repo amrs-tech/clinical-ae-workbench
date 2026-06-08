@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.models.schemas import EvidenceChunk, SourceCitation
-from app.services.evidence_vector_store import EvidenceVectorStoreError, PgVectorEvidenceStore
+from app.services.evidence_vector_store import EvidenceVectorStoreError, PgVectorEvidenceStore, _cosine_score
 
 
 def test_pgvector_store_rejects_empty_chunk_embedding_before_db_access():
@@ -27,3 +28,23 @@ def test_pgvector_store_rejects_wrong_question_embedding_dimensions_before_db_ac
 
     with pytest.raises(EvidenceVectorStoreError, match="expected 3"):
         asyncio.run(store.search([0.1, 0.2], "signature", 8))
+
+
+def test_pgvector_store_uses_jsonb_fallback_when_pgvector_setup_fails(monkeypatch):
+    store = PgVectorEvidenceStore(dimensions=3)
+
+    def fail_pgvector():
+        raise SQLAlchemyError("vector extension unavailable")
+
+    monkeypatch.setattr(store, "_ensure_pgvector_ready", fail_pgvector)
+    monkeypatch.setattr(store, "_ensure_jsonb_ready", lambda: None)
+
+    store.check_ready()
+
+    assert store.backend_name == "postgres_jsonb"
+
+
+def test_cosine_score_ranks_similar_vectors_higher():
+    query = [1.0, 0.0, 0.0]
+
+    assert _cosine_score(query, [1.0, 0.0, 0.0]) > _cosine_score(query, [0.0, 1.0, 0.0])
