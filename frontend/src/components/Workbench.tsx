@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   FileText,
   FlaskConical,
   Layers3,
@@ -575,13 +576,33 @@ function LiteraturePanel({ query }: { query: QueryDraft }) {
     <div className="grid gap-4">
       {data.articles.length === 0 && <EmptyState title="No abstracts returned" text="PubMed did not return abstracts for this query." />}
       {data.articles.map((article) => (
-        <article key={article.pmid} className="panel grid gap-2 p-5">
-          <a className="article-link" href={article.url} target="_blank" rel="noreferrer">
-            {article.title}
-          </a>
-          <p className="text-sm text-muted-foreground">
-            PMID {article.pmid} - {article.journal ?? "Journal unavailable"} - {article.year ?? "Year unavailable"}
-          </p>
+        <article key={article.pmid} className="panel literature-card p-5">
+          <div className="literature-card-header">
+            <div>
+              <p className="field-label">PubMed article</p>
+              <h2 className="article-title">{article.title || "Untitled PubMed record"}</h2>
+            </div>
+            <Button asChild variant="secondary" size="sm">
+              <a href={article.url} target="_blank" rel="noreferrer">
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                Read full article
+              </a>
+            </Button>
+          </div>
+          <dl className="literature-meta">
+            <div>
+              <dt>PMID</dt>
+              <dd>{article.pmid}</dd>
+            </div>
+            <div>
+              <dt>Journal</dt>
+              <dd>{article.journal ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Year</dt>
+              <dd>{article.year ?? "Unavailable"}</dd>
+            </div>
+          </dl>
           <p className="line-clamp-4 text-sm leading-6 text-muted-foreground">
             {article.abstract ?? "Abstract unavailable from retrieved PubMed response."}
           </p>

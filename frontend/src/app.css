@@ -519,14 +519,60 @@ textarea {
   text-transform: uppercase;
 }
 
-.article-link {
+.literature-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.literature-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.article-title {
+  margin-top: 0.35rem;
   color: hsl(var(--foreground));
-  font-size: 1.05rem;
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.literature-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.literature-meta div {
+  min-width: 8rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--muted) / 0.38);
+  padding: 0.65rem 0.75rem;
+}
+
+.literature-meta dt {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.literature-meta dd {
+  margin: 0.25rem 0 0;
+  color: hsl(var(--foreground));
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
-.article-link:hover {
-  color: hsl(var(--primary));
+@media (max-width: 640px) {
+  .literature-card-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 
 .line-clamp-4 {

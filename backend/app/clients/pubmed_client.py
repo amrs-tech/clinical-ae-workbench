@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -10,6 +11,14 @@ from app.models.schemas import PubMedArticle
 
 
 EUTILS_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+
+
+@dataclass(frozen=True)
+class FetchedPubMedArticle:
+    title: str | None = None
+    journal: str | None = None
+    year: str | None = None
+    abstract: str | None = None
 
 
 class PubMedClient:
@@ -50,32 +59,81 @@ class PubMedClient:
                 params={"db": "pubmed", "id": ",".join(ids), "retmode": "xml", **self._base_params()},
             )
             fetch_response.raise_for_status()
-            abstracts = self._parse_abstracts(fetch_response.text)
+            fetched_articles = self._parse_fetch_articles(fetch_response.text)
             articles: list[PubMedArticle] = []
             for pmid in ids:
                 summary = summaries.get(pmid, {})
-                pubdate = str(summary.get("pubdate", ""))
+                fetched = fetched_articles.get(pmid, FetchedPubMedArticle())
+                pubdate = _string_value(summary.get("pubdate"))
                 year = pubdate[:4] if pubdate[:4].isdigit() else None
+                title = _string_value(summary.get("title")) or fetched.title or "Untitled PubMed record"
+                journal = _string_value(summary.get("fulljournalname")) or _string_value(summary.get("source")) or fetched.journal
                 articles.append(
                     PubMedArticle(
                         pmid=pmid,
-                        title=summary.get("title") or "Untitled PubMed record",
-                        journal=summary.get("fulljournalname") or summary.get("source"),
-                        year=year,
-                        abstract=abstracts.get(pmid),
+                        title=title,
+                        journal=journal,
+                        year=year or fetched.year,
+                        abstract=fetched.abstract,
                         url=f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
                     )
                 )
             return articles
 
-    def _parse_abstracts(self, xml_text: str) -> dict[str, str]:
+    def _parse_fetch_articles(self, xml_text: str) -> dict[str, FetchedPubMedArticle]:
         root = ET.fromstring(xml_text)
-        abstracts: dict[str, str] = {}
+        articles: dict[str, FetchedPubMedArticle] = {}
         for article in root.findall(".//PubmedArticle"):
             pmid = article.findtext(".//PMID")
             if not pmid:
                 continue
-            texts = [node.text.strip() for node in article.findall(".//AbstractText") if node.text]
-            if texts:
-                abstracts[pmid] = " ".join(texts)
-        return abstracts
+            abstract_parts = [_node_text(node) for node in article.findall(".//AbstractText")]
+            abstract = " ".join(part for part in abstract_parts if part) or None
+            articles[pmid] = FetchedPubMedArticle(
+                title=_node_text(article.find(".//ArticleTitle")) or None,
+                journal=(
+                    _node_text(article.find(".//Journal/Title"))
+                    or _node_text(article.find(".//Journal/ISOAbbreviation"))
+                    or None
+                ),
+                year=_publication_year(article),
+                abstract=abstract,
+            )
+        return articles
+
+    def _parse_abstracts(self, xml_text: str) -> dict[str, str]:
+        return {
+            pmid: article.abstract
+            for pmid, article in self._parse_fetch_articles(xml_text).items()
+            if article.abstract
+        }
+
+
+def _node_text(node: ET.Element | None) -> str:
+    if node is None:
+        return ""
+    return " ".join(" ".join(node.itertext()).split())
+
+
+def _publication_year(article: ET.Element) -> str | None:
+    for path in (
+        ".//Journal/JournalIssue/PubDate/Year",
+        ".//ArticleDate/Year",
+        ".//PubmedData/History/PubMedPubDate/Year",
+    ):
+        year = article.findtext(path)
+        if year and year.isdigit():
+            return year
+    medline_date = article.findtext(".//Journal/JournalIssue/PubDate/MedlineDate")
+    if medline_date:
+        for token in medline_date.replace("-", " ").split():
+            if len(token) == 4 and token.isdigit():
+                return token
+    return None
+
+
+def _string_value(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
