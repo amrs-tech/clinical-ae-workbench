@@ -76,7 +76,7 @@ class ReportService:
         return ReportExport(
             filename=f"{_filename_prefix(request)}.pdf",
             media_type=PDF_MEDIA_TYPE,
-            content=_build_pdf(_pdf_lines(bundle)),
+            content=_build_pdf_report(bundle),
         )
 
     async def _collect(self, request: ReportExportRequest) -> ReportBundle:
@@ -299,6 +299,314 @@ def _dedupe_citations(bundle: ReportBundle) -> list[SourceCitation]:
     return citations
 
 
+def _build_pdf_report(bundle: ReportBundle) -> bytes:
+    renderer = PdfReportRenderer(bundle)
+    renderer.render()
+    return _pdf_from_page_streams(renderer.page_streams)
+
+
+class PdfReportRenderer:
+    width = 612
+    height = 792
+    margin = 44
+    primary = (0.05, 0.45, 0.43)
+    ink = (0.06, 0.10, 0.18)
+    muted = (0.30, 0.37, 0.47)
+    border = (0.78, 0.84, 0.88)
+    fill = (0.94, 0.97, 0.97)
+    soft_fill = (0.98, 0.99, 0.99)
+    accent = (0.91, 0.48, 0.18)
+
+    def __init__(self, bundle: ReportBundle):
+        self.bundle = bundle
+        self.page_streams: list[str] = []
+        self.commands: list[str] = []
+        self.y = self.height - self.margin
+        self.page_number = 0
+
+    def render(self) -> None:
+        self._new_page()
+        self._cover()
+        self._metric_overview()
+        self._signal_matrix()
+        self._bar_section("Top reaction terms", self.bundle.adverse_events.top_reaction_terms[:8])
+        self._bar_section("Seriousness breakdown", self.bundle.adverse_events.seriousness_breakdown[:6])
+        self._bar_section("Reporting trend", self.bundle.adverse_events.reporting_trend[-10:])
+        self._labels()
+        self._pubmed()
+        self._limitations_and_citations()
+        self._finish_page()
+
+    def _new_page(self) -> None:
+        if self.commands:
+            self._footer()
+            self.page_streams.append("\n".join(self.commands))
+        self.page_number += 1
+        self.commands = []
+        self.y = self.height - self.margin
+        self._page_background()
+
+    def _finish_page(self) -> None:
+        if self.commands:
+            self._footer()
+            self.page_streams.append("\n".join(self.commands))
+            self.commands = []
+
+    def _ensure(self, height: float) -> None:
+        if self.y - height < 70:
+            self._new_page()
+
+    def _page_background(self) -> None:
+        self._fill_color(*self.soft_fill)
+        self._rect(0, 0, self.width, self.height, fill=True)
+        self._fill_color(1, 1, 1)
+        self._stroke_color(*self.border)
+        self._rect(28, 28, self.width - 56, self.height - 56, fill=True, stroke=True)
+
+    def _cover(self) -> None:
+        request = self.bundle.request
+        self._fill_color(*self.primary)
+        self._rect(self.margin, self.y - 78, self.width - self.margin * 2, 78, fill=True)
+        self._text("Clinical AE Workbench Report", self.margin + 20, self.y - 30, size=18, bold=True, color=(1, 1, 1))
+        self._text(
+            f"{request.drug_name} + {request.event_term}",
+            self.margin + 20,
+            self.y - 55,
+            size=13,
+            color=(0.88, 1, 0.98),
+        )
+        self.y -= 104
+        self._text("Generated from public pharmacovigilance sources", self.margin, self.y, size=9, bold=True, color=self.muted)
+        self.y -= 17
+        self._wrapped_text(
+            f"Generated at UTC: {self.bundle.generated_at.isoformat(timespec='seconds')}. "
+            "This report summarizes retrieved public openFDA/FAERS, FDA label, PubMed, and disproportionality signal data.",
+            self.margin,
+            self.y,
+            width=500,
+            size=9,
+            color=self.muted,
+        )
+        self.y -= 45
+        self._callout("Important limitation", REQUIRED_MEDICAL_DISCLAIMER)
+
+    def _metric_overview(self) -> None:
+        ae = self.bundle.adverse_events
+        signal = self.bundle.signal
+        self._section("Snapshot")
+        values = [
+            ("Matching reports", f"{ae.total_matching_reports:,}", "Public reports matching drug + AE"),
+            ("PRR", _metric(signal.prr), "Reporting proportion comparison"),
+            ("ROR", _metric(signal.ror), "Reporting odds comparison"),
+        ]
+        x = self.margin
+        card_width = 166
+        for label, value, helper in values:
+            self._metric_card(x, self.y - 72, card_width, 70, label, value, helper)
+            x += card_width + 14
+        self.y -= 92
+
+    def _signal_matrix(self) -> None:
+        signal = self.bundle.signal
+        self._ensure(180)
+        self._section("Signal count matrix")
+        self._wrapped_text(
+            "These counts form the 2x2 table used for PRR and ROR. They are public report counts, not patient counts or incidence rates.",
+            self.margin,
+            self.y,
+            width=500,
+            size=9,
+            color=self.muted,
+        )
+        self.y -= 38
+        x = self.margin
+        y = self.y - 112
+        cell_w = 128
+        cell_h = 52
+        cells = [
+            ("A", "Drug + event", signal.a, self.primary),
+            ("B", "Drug + other events", signal.b, self.accent),
+            ("C", "Other drugs + event", signal.c, self.accent),
+            ("D", "Other drugs + other events", signal.d, self.muted),
+        ]
+        for index, (letter, label, value, color) in enumerate(cells):
+            col = index % 2
+            row = index // 2
+            self._matrix_cell(x + col * (cell_w + 16), y + (1 - row) * (cell_h + 12), cell_w, cell_h, letter, label, value, color)
+        self._formula_box(x + 284, y + 64, "PRR", "A/(A+B) vs C/(C+D)", _metric(signal.prr))
+        self._formula_box(x + 284, y, "ROR", "(A/B) vs (C/D)", _metric(signal.ror))
+        self.y -= 138
+
+    def _bar_section(self, title: str, rows: list[CountRow]) -> None:
+        self._ensure(100 + max(len(rows), 1) * 22)
+        self._section(title)
+        if not rows:
+            self._text("No rows returned.", self.margin, self.y, size=9, color=self.muted)
+            self.y -= 22
+            return
+        max_count = max(row.count for row in rows) or 1
+        for row in rows:
+            label = _clip(row.label, 38)
+            self._text(label, self.margin, self.y, size=8.5, color=self.ink)
+            bar_x = self.margin + 190
+            bar_w = 290 * (row.count / max_count)
+            self._fill_color(0.88, 0.94, 0.94)
+            self._rect(bar_x, self.y - 7, 290, 8, fill=True)
+            self._fill_color(*self.primary)
+            self._rect(bar_x, self.y - 7, max(bar_w, 1.5), 8, fill=True)
+            self._text(f"{row.count:,}", bar_x + 300, self.y - 1, size=8.5, color=self.muted)
+            self.y -= 21
+        self.y -= 8
+
+    def _labels(self) -> None:
+        self._ensure(135)
+        self._section("FDA label evidence")
+        labels = self.bundle.labels.labels[:4]
+        if not labels:
+            self._text("No label records returned.", self.margin, self.y, size=9, color=self.muted)
+            self.y -= 20
+            return
+        for label in labels:
+            self._ensure(74)
+            name = ", ".join(label.brand_name or label.generic_name) or "Retrieved label"
+            self._text(name, self.margin, self.y, size=9.5, bold=True, color=self.ink)
+            self.y -= 14
+            if label.matched_terms:
+                self._text(f"Matched terms: {', '.join(label.matched_terms)}", self.margin, self.y, size=8.5, color=self.primary)
+                self.y -= 13
+            excerpt = _clip(" ".join(label.excerpts) or _section_text(label.sections), 340)
+            self._wrapped_text(excerpt or "No excerpt returned.", self.margin, self.y, width=500, size=8.5, color=self.muted)
+            self.y -= 38
+
+    def _pubmed(self) -> None:
+        self._ensure(120)
+        self._section("PubMed context")
+        articles = self.bundle.pubmed.articles[:6]
+        if not articles:
+            self._text("No PubMed articles returned.", self.margin, self.y, size=9, color=self.muted)
+            self.y -= 20
+            return
+        for article in articles:
+            self._ensure(48)
+            self._text(f"{article.year or 'Year unavailable'} | PMID {article.pmid}", self.margin, self.y, size=8.5, bold=True, color=self.primary)
+            self.y -= 13
+            self._wrapped_text(article.title, self.margin, self.y, width=505, size=8.6, color=self.ink)
+            self.y -= 28
+
+    def _limitations_and_citations(self) -> None:
+        self._ensure(150)
+        self._section("Limitations and source trail")
+        for source, limitation in _limitations_rows(self.bundle)[:8]:
+            self._wrapped_text(f"{source}: {limitation}", self.margin, self.y, width=505, size=8.3, color=self.muted)
+            self.y -= 25
+        self.y -= 3
+        self._text("Citations", self.margin, self.y, size=10, bold=True, color=self.ink)
+        self.y -= 16
+        for citation in _dedupe_citations(self.bundle)[:8]:
+            self._wrapped_text(f"{citation.type}: {citation.title} - {citation.url}", self.margin, self.y, width=505, size=8.1, color=self.muted)
+            self.y -= 23
+
+    def _callout(self, title: str, body: str) -> None:
+        height = 82
+        self._ensure(height)
+        self._fill_color(1, 0.98, 0.92)
+        self._stroke_color(0.92, 0.72, 0.36)
+        self._rect(self.margin, self.y - height, self.width - self.margin * 2, height, fill=True, stroke=True)
+        self._text(title, self.margin + 14, self.y - 20, size=10, bold=True, color=self.ink)
+        self._wrapped_text(body, self.margin + 14, self.y - 36, width=485, size=8.2, color=self.muted)
+        self.y -= height + 20
+
+    def _section(self, title: str) -> None:
+        self._ensure(48)
+        self._text(title, self.margin, self.y, size=12, bold=True, color=self.ink)
+        self._fill_color(*self.primary)
+        self._rect(self.margin, self.y - 7, 34, 2, fill=True)
+        self.y -= 24
+
+    def _metric_card(self, x: float, y: float, width: float, height: float, label: str, value: str, helper: str) -> None:
+        self._fill_color(*self.fill)
+        self._stroke_color(*self.border)
+        self._rect(x, y, width, height, fill=True, stroke=True)
+        self._text(label, x + 12, y + height - 18, size=7.5, bold=True, color=self.muted)
+        self._text(value, x + 12, y + height - 42, size=17, bold=True, color=self.ink)
+        self._text(helper, x + 12, y + 12, size=7.4, color=self.muted)
+
+    def _matrix_cell(self, x: float, y: float, width: float, height: float, letter: str, label: str, value: int, color: tuple[float, float, float]) -> None:
+        self._fill_color(1, 1, 1)
+        self._stroke_color(*self.border)
+        self._rect(x, y, width, height, fill=True, stroke=True)
+        self._fill_color(*color)
+        self._rect(x, y + height - 18, 24, 18, fill=True)
+        self._text(letter, x + 8, y + height - 13, size=8, bold=True, color=(1, 1, 1))
+        self._text(label, x + 32, y + height - 13, size=7.5, bold=True, color=self.muted)
+        self._text(f"{value:,}", x + 12, y + 15, size=14, bold=True, color=self.ink)
+
+    def _formula_box(self, x: float, y: float, title: str, formula: str, value: str) -> None:
+        self._fill_color(0.97, 0.98, 0.99)
+        self._stroke_color(*self.border)
+        self._rect(x, y, 196, 52, fill=True, stroke=True)
+        self._text(title, x + 12, y + 35, size=8, bold=True, color=self.primary)
+        self._text(formula, x + 12, y + 22, size=7.5, color=self.muted)
+        self._text(value, x + 140, y + 17, size=13, bold=True, color=self.ink)
+
+    def _footer(self) -> None:
+        self._stroke_color(0.88, 0.91, 0.94)
+        self.commands.append("44 48 m 568 48 l S")
+        self._text("Public spontaneous-report data. Not medical advice.", self.margin, 34, size=7.4, color=self.muted)
+        self._text(f"Page {self.page_number}", 532, 34, size=7.4, color=self.muted)
+
+    def _wrapped_text(self, text: str, x: float, y: float, width: int, size: float = 9, color: tuple[float, float, float] | None = None) -> None:
+        chars = max(28, int(width / (size * 0.52)))
+        for index, line in enumerate(_wrap_text(text, chars)[:6]):
+            self._text(line, x, y - index * (size + 3), size=size, color=color or self.ink)
+
+    def _text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        size: float = 9,
+        bold: bool = False,
+        color: tuple[float, float, float] | None = None,
+    ) -> None:
+        self._fill_color(*(color or self.ink))
+        font = "F2" if bold else "F1"
+        self.commands.append(f"BT /{font} {size:.1f} Tf {x:.1f} {y:.1f} Td ({_pdf_escape(_ascii_text(text))}) Tj ET")
+
+    def _rect(self, x: float, y: float, width: float, height: float, fill: bool = False, stroke: bool = False) -> None:
+        op = "B" if fill and stroke else "f" if fill else "S"
+        self.commands.append(f"{x:.1f} {y:.1f} {width:.1f} {height:.1f} re {op}")
+
+    def _fill_color(self, r: float, g: float, b: float) -> None:
+        self.commands.append(f"{r:.3f} {g:.3f} {b:.3f} rg")
+
+    def _stroke_color(self, r: float, g: float, b: float) -> None:
+        self.commands.append(f"{r:.3f} {g:.3f} {b:.3f} RG")
+
+
+def _pdf_from_page_streams(page_streams: list[str]) -> bytes:
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    ]
+    page_ids: list[int] = []
+    for stream in page_streams:
+        page_id = len(objects) + 1
+        content_id = len(objects) + 2
+        page_ids.append(page_id)
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {content_id} 0 R >>".encode("ascii")
+        )
+        content = stream.encode("latin-1", errors="replace")
+        objects.append(f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream")
+    kids = " ".join(f"{page_id} 0 R" for page_id in page_ids)
+    objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>".encode("ascii")
+    return _pdf_file(objects)
+
+
 def _build_xlsx(sheets: list[tuple[str, list[list[Any]]]]) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -472,6 +780,10 @@ def _pdf_file(objects: list[bytes]) -> bytes:
 
 def _pdf_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _ascii_text(text: str) -> str:
+    return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
 def _section_text(sections: dict[str, list[str]]) -> str:

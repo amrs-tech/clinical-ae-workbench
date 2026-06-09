@@ -129,3 +129,6 @@ def test_export_pdf_returns_pdf_report_bytes():
     assert export.filename == "clinical-ae-report-ondansetron-headache.pdf"
     assert export.content.startswith(b"%PDF-1.4")
     assert b"Clinical AE Workbench Report" in export.content
+    assert b"Signal count matrix" in export.content
+    assert b"Top reaction terms" in export.content
+    assert b" re f" in export.content
