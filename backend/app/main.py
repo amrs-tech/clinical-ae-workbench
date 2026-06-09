@@ -13,6 +13,7 @@ from app.api import (
     routes_labels,
     routes_normalize,
     routes_pubmed,
+    routes_reports,
     routes_signal,
 )
 from app.clients.openfda_client import OpenFdaError
@@ -41,6 +42,7 @@ app.include_router(routes_pubmed.router)
 app.include_router(routes_signal.router)
 app.include_router(routes_brief.router)
 app.include_router(routes_evidence.router)
+app.include_router(routes_reports.router)
 
 
 @app.exception_handler(OpenFdaError)

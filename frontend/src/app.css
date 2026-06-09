@@ -308,6 +308,28 @@ textarea {
   color: hsl(var(--muted-foreground));
 }
 
+.workspace-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-downloads {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.report-download-error {
+  max-width: 24rem;
+  color: hsl(var(--destructive));
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
 .normalize-result,
 .inline-status,
 .inline-error {
@@ -701,6 +723,14 @@ textarea {
   .query-card,
   .panel {
     border-radius: 8px;
+  }
+
+  .workspace-actions {
+    align-items: flex-start;
+  }
+
+  .report-downloads {
+    justify-content: flex-start;
   }
 
   .table-header,

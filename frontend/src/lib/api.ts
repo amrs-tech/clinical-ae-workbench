@@ -10,6 +10,7 @@ import type {
   EvidenceStatusResponse,
   LabelSearchResponse,
   PubMedSearchResponse,
+  ReportExportRequest,
   SignalResponse
 } from "@/lib/types";
 
@@ -70,6 +71,34 @@ async function postJson<T>(path: string, payload: unknown, signal?: AbortSignal)
   return response.json();
 }
 
+async function postBlob(path: string, payload: unknown): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(apiUrl(path), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}`;
+    try {
+      const body = await response.json();
+      message = getErrorMessage(body, message);
+    } catch {
+      // Keep the status message when the server returns a non-JSON error.
+    }
+    throw new Error(message);
+  }
+  return {
+    blob: await response.blob(),
+    filename: getDownloadFilename(response.headers.get("content-disposition")) ?? "clinical-ae-report"
+  };
+}
+
+function getDownloadFilename(contentDisposition: string | null) {
+  const match = contentDisposition?.match(/filename="?([^";]+)"?/i);
+  return match?.[1];
+}
+
 export async function health() {
   const response = await fetch(apiUrl("/health"), { cache: "no-store" });
   if (!response.ok) throw new Error(`Health check failed with ${response.status}`);
@@ -118,4 +147,8 @@ export function generateBrief(payload: {
 
 export function askEvidence(payload: EvidenceAskRequest, signal?: AbortSignal) {
   return postJson<EvidenceAskResponse>("/api/evidence/ask", payload, signal);
+}
+
+export function downloadReport(payload: ReportExportRequest, format: "excel" | "pdf") {
+  return postBlob(`/api/reports/${format}`, payload);
 }

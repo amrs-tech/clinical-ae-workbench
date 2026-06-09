@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  Download,
   ExternalLink,
   FileText,
   FlaskConical,
@@ -30,6 +31,7 @@ import {
   aggregateAdverseEvents,
   askEvidence,
   calculateSignal,
+  downloadReport,
   generateBrief,
   normalizeDrug,
   searchAdverseEvents,
@@ -48,6 +50,7 @@ import type {
   EvidenceAskResponse,
   LabelSearchResponse,
   PubMedSearchResponse,
+  ReportExportRequest,
   SignalResponse
 } from "@/lib/types";
 
@@ -796,12 +799,50 @@ function TabHeader({ query, activeTab }: { query: QueryDraft; activeTab: Workben
           {query.drug ? `${query.drug}${query.event ? ` + ${query.event}` : ""}` : "No active query yet"}
         </p>
       </div>
-      <div className="query-summary">
-        {queryKeys.filter((key) => query[key]).map((key) => (
-          <span key={key}>{key.replace("_", " ")}: {query[key]}</span>
-        ))}
+      <div className="workspace-actions">
+        <div className="query-summary">
+          {queryKeys.filter((key) => query[key]).map((key) => (
+            <span key={key}>{key.replace("_", " ")}: {query[key]}</span>
+          ))}
+        </div>
+        <ReportDownloadControls query={query} />
       </div>
     </section>
+  );
+}
+
+function ReportDownloadControls({ query }: { query: QueryDraft }) {
+  const [state, setState] = useState<"idle" | "excel" | "pdf">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const canDownload = Boolean(query.drug.trim() && query.event.trim());
+
+  if (!canDownload) return null;
+
+  async function download(format: "excel" | "pdf") {
+    setState(format);
+    setError(null);
+    try {
+      const { blob, filename } = await downloadReport(toReportRequest(query), format);
+      saveBlob(blob, filename);
+    } catch (nextError) {
+      setError(getMessage(nextError));
+    } finally {
+      setState("idle");
+    }
+  }
+
+  return (
+    <div className="report-downloads">
+      <Button type="button" variant="secondary" size="sm" disabled={state !== "idle"} onClick={() => download("excel")}>
+        <Download className="h-4 w-4" aria-hidden="true" />
+        {state === "excel" ? "Preparing..." : "Excel"}
+      </Button>
+      <Button type="button" variant="secondary" size="sm" disabled={state !== "idle"} onClick={() => download("pdf")}>
+        <Download className="h-4 w-4" aria-hidden="true" />
+        {state === "pdf" ? "Preparing..." : "PDF"}
+      </Button>
+      {error && <span className="report-download-error">{error}</span>}
+    </div>
   );
 }
 
@@ -971,6 +1012,30 @@ function toSearchRequest(query: QueryDraft): AdverseEventSearchRequest {
     country: query.country || null,
     seriousness: query.seriousness || null
   };
+}
+
+function toReportRequest(query: QueryDraft): ReportExportRequest {
+  return {
+    drug_name: query.drug,
+    event_term: query.event,
+    date_from: query.date_from || null,
+    date_to: query.date_to || null,
+    sex: query.sex || null,
+    age_bucket: query.age_bucket || null,
+    country: query.country || null,
+    seriousness: query.seriousness || null
+  };
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function formatMetric(value: number | null) {

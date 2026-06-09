@@ -120,6 +120,17 @@ export type BriefResponse = {
   disclaimer: string;
 };
 
+export type ReportExportRequest = {
+  drug_name: string;
+  event_term: string;
+  date_from?: string | null;
+  date_to?: string | null;
+  sex?: string | null;
+  age_bucket?: string | null;
+  country?: string | null;
+  seriousness?: string | null;
+};
+
 export type EvidenceAskRequest = {
   drug_name: string;
   event_term: string;

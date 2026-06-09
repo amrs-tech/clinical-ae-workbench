@@ -163,6 +163,24 @@ class BriefGenerateRequest(BaseModel):
     include_signal_metrics: bool = True
 
 
+class ReportExportRequest(BaseModel):
+    drug_name: str = Field(min_length=1, max_length=120)
+    event_term: str = Field(min_length=1, max_length=160)
+    date_from: str | None = None
+    date_to: str | None = None
+    sex: str | None = None
+    age_bucket: str | None = None
+    country: str | None = None
+    seriousness: str | None = None
+
+    @field_validator("date_from", "date_to", "sex", "age_bucket", "country", "seriousness")
+    @classmethod
+    def blank_to_none(cls, value: str | None) -> str | None:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+
 class BriefGenerateResponse(BaseModel):
     brief_markdown: str
     citations: list[SourceCitation]
