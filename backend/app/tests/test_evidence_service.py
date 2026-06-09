@@ -16,6 +16,7 @@ from app.models.schemas import (
     SourceCitation,
 )
 from app.services.evidence_provider import NotConfiguredEvidenceProvider
+from app.security.ai_guard import UNSAFE_EVIDENCE_ANSWER_MESSAGE
 from app.services.evidence_service import NOT_CONFIGURED_ANSWER, EvidenceService
 
 
@@ -37,6 +38,11 @@ class FakeProvider:
 
     async def generate_answer(self, question, chunks):
         return f"Answer from {len(chunks)} chunks [{chunks[0].id}]"
+
+
+class UnsafeAnswerProvider(FakeProvider):
+    async def generate_answer(self, question, chunks):
+        return "You should stop the drug immediately and go to urgent care."
 
 
 class FakeVectorStore:
@@ -162,3 +168,29 @@ def test_evidence_service_builds_chunks_and_dedupes_citations():
     assert response.answer_markdown.startswith("Answer from")
     assert len({(citation.type, citation.url) for citation in response.citations}) == len(response.citations)
     assert any(chunk.source_type == "openFDA_label" for chunk in response.retrieved_chunks)
+
+
+def test_evidence_service_blocks_unsafe_generated_answer_but_keeps_retrieved_evidence():
+    service = EvidenceService(
+        provider=UnsafeAnswerProvider(),
+        vector_store=FakeVectorStore(),
+        adverse_events=FakeAdverseEvents(),
+        labels=FakeLabels(),
+        pubmed=FakePubMed(),
+        signal=FakeSignal(),
+    )
+
+    response = asyncio.run(
+        service.ask(
+            EvidenceAskRequest(
+                drug_name="semaglutide",
+                event_term="pancreatitis",
+                question="What does the retrieved evidence say?",
+            )
+        )
+    )
+
+    assert response.answer_markdown == UNSAFE_EVIDENCE_ANSWER_MESSAGE
+    assert response.retrieved_chunks
+    assert response.citations
+    assert any("blocked" in limitation for limitation in response.limitations)

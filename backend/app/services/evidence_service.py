@@ -16,6 +16,7 @@ from app.models.schemas import (
     SignalRequest,
     SourceCitation,
 )
+from app.security.ai_guard import EvidenceAnswerRejectedError, UNSAFE_EVIDENCE_ANSWER_MESSAGE, validate_evidence_answer
 from app.services.adverse_event_service import AdverseEventService
 from app.services.evidence_provider import (
     ConfiguredEvidenceProvider,
@@ -90,19 +91,28 @@ class EvidenceService:
             )
 
         try:
-            answer = await self.provider.generate_answer(request.question, retrieved)
+            answer = validate_evidence_answer(await self.provider.generate_answer(request.question, retrieved))
+            answer_blocked = False
         except EvidenceProviderNotConfigured:
             answer = NOT_CONFIGURED_ANSWER
+            answer_blocked = False
+        except EvidenceAnswerRejectedError:
+            answer = UNSAFE_EVIDENCE_ANSWER_MESSAGE
+            answer_blocked = True
+
+        limitations = [
+            "Answers are generated only from retrieved public evidence chunks.",
+            "Vector retrieval can miss relevant public evidence if the source query is incomplete.",
+            "The answer is not medical advice and must not be used for diagnosis, treatment, dosage, triage, patient-specific risk, incidence, or causality conclusions.",
+        ]
+        if answer_blocked:
+            limitations.insert(0, "A generated answer was blocked because it appeared to violate Evidence Q&A safety rules.")
 
         return EvidenceAskResponse(
             answer_markdown=answer,
             retrieved_chunks=retrieved,
             citations=dedupe_citations(retrieved),
-            limitations=[
-                "Answers are generated only from retrieved public evidence chunks.",
-                "Vector retrieval can miss relevant public evidence if the source query is incomplete.",
-                "The answer is not medical advice and must not be used for diagnosis, treatment, dosage, triage, patient-specific risk, incidence, or causality conclusions.",
-            ],
+            limitations=limitations,
             disclaimer=REQUIRED_MEDICAL_DISCLAIMER,
             provider=provider_meta,
         )

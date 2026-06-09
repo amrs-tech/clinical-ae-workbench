@@ -7,6 +7,11 @@ from fastapi import APIRouter, HTTPException
 from app.api.dependencies import enforce_no_pii
 from app.config import settings
 from app.models.schemas import EvidenceAskRequest, EvidenceAskResponse, EvidenceProviderMetadata, EvidenceStatusResponse
+from app.security.ai_guard import (
+    EVIDENCE_QA_GUARDRAIL_ERROR_MESSAGE,
+    EvidenceQuestionRejectedError,
+    enforce_evidence_question_guardrails,
+)
 from app.services.evidence_provider import ConfiguredEvidenceProvider, EvidenceProviderError
 from app.services.evidence_service import EvidenceService
 from app.services.evidence_vector_store import EvidenceVectorStoreError, PgVectorEvidenceStore
@@ -62,6 +67,10 @@ def evidence_status():
 @router.post("/ask", response_model=EvidenceAskResponse)
 async def ask_evidence(payload: EvidenceAskRequest):
     enforce_no_pii(payload)
+    try:
+        enforce_evidence_question_guardrails(payload)
+    except EvidenceQuestionRejectedError as exc:
+        raise HTTPException(status_code=400, detail={"error": EVIDENCE_QA_GUARDRAIL_ERROR_MESSAGE}) from exc
     try:
         return await EvidenceService().ask(payload)
     except EvidenceVectorStoreError as exc:

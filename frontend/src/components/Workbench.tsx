@@ -372,25 +372,110 @@ function SignalPanel({ query }: { query: QueryDraft }) {
   if (state.status !== "success") return null;
 
   const data = state.data;
+  const drug = query.drug;
+  const event = query.event;
   return (
     <div className="grid gap-4">
       <section className="data-grid">
-        <Metric label="PRR" value={formatMetric(data.prr)} />
-        <Metric label="ROR" value={formatMetric(data.ror)} />
-        <Metric label="Case count" value={data.a.toLocaleString()} />
+        <SignalSummaryMetric
+          label="PRR"
+          value={formatMetric(data.prr)}
+          description={`Compares how often ${event} is reported with ${drug} versus other drugs.`}
+        />
+        <SignalSummaryMetric
+          label="ROR"
+          value={formatMetric(data.ror)}
+          description={`Odds-style comparison of ${event} reports for ${drug} versus other drugs.`}
+        />
+        <SignalSummaryMetric
+          label="Drug-event reports"
+          value={data.a.toLocaleString()}
+          description={`Public reports that mention both ${drug} and ${event}.`}
+        />
       </section>
       <section className="panel grid gap-4 p-5">
-        <SectionTitle icon={FlaskConical} title="Contingency table" />
-        <div className="metric-table">
-          <div><span>a</span><strong>{data.a.toLocaleString()}</strong></div>
-          <div><span>b</span><strong>{data.b.toLocaleString()}</strong></div>
-          <div><span>c</span><strong>{data.c.toLocaleString()}</strong></div>
-          <div><span>d</span><strong>{data.d.toLocaleString()}</strong></div>
+        <div className="grid gap-2">
+          <SectionTitle icon={FlaskConical} title="Signal count table" />
+          <p className="text-sm leading-6 text-muted-foreground">
+            These four counts form the 2x2 table used to calculate PRR and ROR. They are public report counts, not
+            patient counts or incidence rates.
+          </p>
+        </div>
+        <div className="signal-count-grid">
+          <SignalCountCell
+            code="A"
+            label="Drug + event"
+            value={data.a}
+            description={`Reports mentioning both ${drug} and ${event}. This is the displayed case count.`}
+          />
+          <SignalCountCell
+            code="B"
+            label="Drug + other events"
+            value={data.b}
+            description={`Reports mentioning ${drug} with adverse events other than ${event}.`}
+          />
+          <SignalCountCell
+            code="C"
+            label="Other drugs + event"
+            value={data.c}
+            description={`Reports mentioning ${event} with drugs other than ${drug}.`}
+          />
+          <SignalCountCell
+            code="D"
+            label="Other drugs + other events"
+            value={data.d}
+            description={`Reports mentioning other drugs with other adverse events.`}
+          />
+        </div>
+        <div className="signal-formula-grid">
+          <div>
+            <span>PRR formula</span>
+            <strong>A / (A + B) compared with C / (C + D)</strong>
+            <p>Higher values can suggest the event is reported proportionally more often for the selected drug.</p>
+          </div>
+          <div>
+            <span>ROR formula</span>
+            <strong>(A / B) compared with (C / D)</strong>
+            <p>Higher values can suggest higher reporting odds, but still cannot prove causality.</p>
+          </div>
         </div>
         <p className="rounded-md border border-border bg-muted/45 p-4 text-sm leading-6">{data.interpretation}</p>
       </section>
       <Limitations items={data.limitations} />
       <CitationPanel citations={data.citations} />
+    </div>
+  );
+}
+
+function SignalSummaryMetric({ label, value, description }: { label: string; value: string; description: string }) {
+  return (
+    <div className="panel p-4">
+      <p className="field-label">{label}</p>
+      <p className="mt-2 break-words text-2xl font-semibold">{value}</p>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function SignalCountCell({
+  code,
+  label,
+  value,
+  description
+}: {
+  code: string;
+  label: string;
+  value: number;
+  description: string;
+}) {
+  return (
+    <div className="signal-count-cell">
+      <div className="flex items-center gap-2">
+        <span>{code}</span>
+        <p>{label}</p>
+      </div>
+      <strong>{value.toLocaleString()}</strong>
+      <p>{description}</p>
     </div>
   );
 }
